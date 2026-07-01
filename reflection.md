@@ -8,15 +8,18 @@ Answer each question in 3 to 5 sentences. Be specific and honest about what actu
 - List at least two concrete bugs you noticed at the start  
   (for example: "the hints were backwards").
 
+When I first ran the game, it appeared to load but several core features were broken or behaving unexpectedly. The hint toggle was not functioning correctly after being deselected — once you turned it off, it wouldn't come back on properly. The higher/lower hints were also reversed, telling the player the wrong direction. On top of that, the input validation was missing, so the game accepted numbers above 100 even though the range is supposed to be 1–100. Starting a new game didn't fully reset the state either, since the history of previous guesses persisted across rounds.
+
 **Bug Reproduction Log**
 
 Document at least 3 bugs you found. Add rows as needed.
 
 | Input | Expected Behavior | Actual Behavior | Console Output / Error |
 |-------|-------------------|-----------------|------------------------|
-| | | | |
-| | | | |
-| | | | |
+| Toggle "Show Hint" off then on | Hint should reappear when toggled back on | Hint did not reappear after deselection | No error; hint section simply stayed hidden |
+| Guess a number lower than the secret number | Display "Try a higher number!" | Displayed "Try a lower number!" (reversed) | No error; wrong hint text shown |
+| Enter 150 as a guess | Input should be rejected; valid range is 1–100 | Guess was accepted and processed normally | No error; out-of-range value treated as valid |
+| Click "New Game" button | All guesses cleared; fresh game starts | Previous guess history remained visible on screen | No error; `st.session_state` not fully reset |
 
 ---
 
