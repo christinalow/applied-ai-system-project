@@ -53,6 +53,8 @@ I considered a bug fixed only after I could no longer reproduce the original fai
 
 - How would you explain Streamlit "reruns" and session state to a friend who has never used Streamlit?
 
+Streamlit doesn't work like a normal app that keeps running in the background — every time you click a button, check a box, or type into a field, Streamlit throws away the old output and re-runs your entire script from top to bottom. That's a "rerun." Because the whole script re-executes, any regular Python variable resets to its initial value every single time — so if you want something to persist between clicks (like the secret number, the score, or how many attempts you've used), you have to store it in `st.session_state`, which is a dictionary-like object that survives across reruns for that user's session. Most of the bugs in this project came from either forgetting that a rerun happens on every interaction (the hint being one rerun behind) or forgetting to reset something in `session_state` when it should have restarted (score/history carrying over into a new game or a new difficulty).
+
 ---
 
 ## 5. Looking ahead: your developer habits
@@ -61,3 +63,9 @@ I considered a bug fixed only after I could no longer reproduce the original fai
   - This could be a testing habit, a prompting strategy, or a way you used Git.
 - What is one thing you would do differently next time you work with AI on a coding task?
 - In one or two sentences, describe how this project changed the way you think about AI generated code.
+
+The habit I want to keep is building a Bug Reproduction Log before fixing anything — writing down the exact input, expected behavior, and actual behavior for each bug forced me to actually reproduce it first instead of guessing, and gave me a checklist to re-test against after every fix.
+
+Next time, I'd re-test every earlier bug in the log after each new AI fix, not just the one it was aimed at. That's specifically because of a bad suggestion I rejected in this project: when I reported that the hint didn't show until a second click of "Submit," the AI's first patch just called `st.warning(message)` right where the outcome is computed, without touching the checkbox logic. On its own that looked like a reasonable fix, but I re-ran the checkbox-toggle test from an earlier bug (uncheck "Show hint," recheck it) before accepting it, and the hint failed to reappear — the patch had silently reintroduced a bug I'd already fixed. I rejected that version and told the AI the hint needed to survive a checkbox toggle, not just a submit, which led to the actual fix: persisting the message in `st.session_state.last_message` and rendering it based on the checkbox state on every rerun. If I'd just accepted the first patch because it solved the reported symptom, I'd have shipped a regression.
+
+This project changed how I think about AI-generated code because it made clear that AI can produce code that looks complete and runs without errors while still being subtly wrong — so passing tests and "no exceptions" aren't proof of correctness, only manually walking through the intended behavior (and re-checking what you already fixed) is.
