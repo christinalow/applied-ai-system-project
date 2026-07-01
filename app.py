@@ -1,68 +1,15 @@
 import random
 import streamlit as st
 
-def get_range_for_difficulty(difficulty: str):
-    if difficulty == "Easy":
-        return 1, 20
-    if difficulty == "Normal":
-        return 1, 100
-    if difficulty == "Hard":
-        return 1, 50
-    return 1, 100
-
-
-def parse_guess(raw: str):
-    if raw is None:
-        return False, None, "Enter a guess."
-
-    if raw == "":
-        return False, None, "Enter a guess."
-
-    try:
-        if "." in raw:
-            value = int(float(raw))
-        else:
-            value = int(raw)
-    except Exception:
-        return False, None, "That is not a number."
-
-    return True, value, None
-
-
-def check_guess(guess, secret):
-    if guess == secret:
-        return "Win", "🎉 Correct!"
-
-    try:
-        if guess > secret:
-            return "Too High", "📈 Go HIGHER!"
-        else:
-            return "Too Low", "📉 Go LOWER!"
-    except TypeError:
-        g = str(guess)
-        if g == secret:
-            return "Win", "🎉 Correct!"
-        if g > secret:
-            return "Too High", "📈 Go HIGHER!"
-        return "Too Low", "📉 Go LOWER!"
-
-
-def update_score(current_score: int, outcome: str, attempt_number: int):
-    if outcome == "Win":
-        points = 100 - 10 * (attempt_number + 1)
-        if points < 10:
-            points = 10
-        return current_score + points
-
-    if outcome == "Too High":
-        if attempt_number % 2 == 0:
-            return current_score + 5
-        return current_score - 5
-
-    if outcome == "Too Low":
-        return current_score - 5
-
-    return current_score
+#FIX: Refactored get_range_for_difficulty/parse_guess/check_guess/update_score
+# out of app.py and into logic_utils.py (AI proposed the split, I reviewed the
+# diff and confirmed app.py still imported/called them correctly).
+from logic_utils import (
+    get_range_for_difficulty,
+    parse_guess,
+    check_guess,
+    update_score,
+)
 
 st.set_page_config(page_title="Glitchy Guesser", page_icon="🎮")
 
@@ -92,8 +39,11 @@ st.sidebar.caption(f"Attempts allowed: {attempt_limit}")
 if "secret" not in st.session_state:
     st.session_state.secret = random.randint(low, high)
 
+#FIX: attempts used to start at 1 instead of 0, so the first submit already
+# looked like attempt #2. Caught by manually watching "Attempts left" after
+# a single guess.
 if "attempts" not in st.session_state:
-    st.session_state.attempts = 1
+    st.session_state.attempts = 0
 
 if "score" not in st.session_state:
     st.session_state.score = 0
@@ -104,10 +54,28 @@ if "status" not in st.session_state:
 if "history" not in st.session_state:
     st.session_state.history = []
 
+if "last_message" not in st.session_state:
+    st.session_state.last_message = None
+
+#FIX: switching difficulty in the sidebar kept the old secret number, so a
+# secret from "Normal" (1-100) could stay above the "Easy" (1-20) range and
+# never be guessable. AI suggested tracking the last-seen difficulty in
+# session_state and starting a fresh round whenever it changes; verified by
+# switching from Normal to Easy mid-game and confirming the secret/attempts/
+# history/score all reset instead of carrying over.
+if st.session_state.get("last_difficulty") != difficulty:
+    st.session_state.last_difficulty = difficulty
+    st.session_state.secret = random.randint(low, high)
+    st.session_state.attempts = 0
+    st.session_state.score = 0
+    st.session_state.status = "playing"
+    st.session_state.history = []
+    st.session_state.last_message = None
+
 st.subheader("Make a guess")
 
 st.info(
-    f"Guess a number between 1 and 100. "
+    f"Guess a number between {low} and {high}. "
     f"Attempts left: {attempt_limit - st.session_state.attempts}"
 )
 
@@ -131,9 +99,17 @@ with col2:
 with col3:
     show_hint = st.checkbox("Show hint", value=True)
 
+#FIX: New Game only reset attempts/secret before; score, status, history, and
+# last_message carried over into the new round. AI suggested resetting every
+# session_state key touched by a round; I verified by starting a new game
+# after a win and confirming score/history/status all cleared.
 if new_game:
     st.session_state.attempts = 0
-    st.session_state.secret = random.randint(1, 100)
+    st.session_state.secret = random.randint(low, high)
+    st.session_state.score = 0
+    st.session_state.status = "playing"
+    st.session_state.history = []
+    st.session_state.last_message = None
     st.success("New game started.")
     st.rerun()
 
@@ -144,15 +120,17 @@ if st.session_state.status != "playing":
         st.error("Game over. Start a new game to try again.")
     st.stop()
 
+#FIX: attempts used to increment before validation, so an out-of-range or
+# non-numeric guess still burned an attempt. Moved the increment inside the
+# "ok" branch; verified by entering "abc" and 150 and watching "Attempts
+# left" stay unchanged.
 if submit:
-    st.session_state.attempts += 1
-
-    ok, guess_int, err = parse_guess(raw_guess)
+    ok, guess_int, err = parse_guess(raw_guess, low, high)
 
     if not ok:
-        st.session_state.history.append(raw_guess)
         st.error(err)
     else:
+        st.session_state.attempts += 1
         st.session_state.history.append(guess_int)
 
         if st.session_state.attempts % 2 == 0:
@@ -161,9 +139,7 @@ if submit:
             secret = st.session_state.secret
 
         outcome, message = check_guess(guess_int, secret)
-
-        if show_hint:
-            st.warning(message)
+        st.session_state.last_message = message
 
         st.session_state.score = update_score(
             current_score=st.session_state.score,
@@ -186,6 +162,17 @@ if submit:
                     f"The secret was {st.session_state.secret}. "
                     f"Score: {st.session_state.score}"
                 )
+
+#FIX: this warning used to be rendered above the "if submit:" block, so it
+# displayed last_message from BEFORE the current guess was scored, meaning
+# the hint lagged one rerun behind. Moved it after scoring; verified by
+# submitting one guess and seeing the hint appear immediately instead of
+# needing a second click. Also persisted last_message in session_state so
+# toggling "Show hint" off/on redisplays it without resubmitting (AI's first
+# suggestion was to just call st.warning(message) inline in the submit
+# branch, which is what caused the checkbox-toggle bug in the first place).
+if show_hint and st.session_state.last_message:
+    st.warning(st.session_state.last_message)
 
 st.divider()
 st.caption("Built by an AI that claims this code is production-ready.")
