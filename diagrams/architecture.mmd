@@ -1,0 +1,60 @@
+flowchart TD
+    subgraph Input
+        U["Human Player\n(manual guesses via Streamlit UI)"]
+        DIFF["Difficulty Setting\n(Easy / Normal / Hard)"]
+    end
+
+    subgraph UI["Streamlit App (app.py)"]
+        ROUTE{"Mode?"}
+        MANUAL["Manual Play Tab\n(collects guess, renders hints/score)"]
+        AUTO["Auto-Play Tab\n(triggers AutoPlayerAgent)"]
+    end
+
+    subgraph Core["Shared Game Logic (logic_utils.py)"]
+        RANGE["get_range_for_difficulty()"]
+        PARSE["parse_guess()\n(validates & bounds-checks input)"]
+        CHECK["check_guess()\n(Win / Too High / Too Low)"]
+        SCORE["update_score()"]
+    end
+
+    subgraph Agent["Agentic Workflow (agent.py)"]
+        PLAN["PLAN\nbinary-search midpoint of [low, high]"]
+        ACT["ACT\nsubmit guess through parse_guess + check_guess"]
+        SELFCHECK["CHECK\nverify hint is consistent with search window"]
+        ANOMALY{"Anomaly\ndetected?"}
+        NARROW["Narrow search window\n& loop back to PLAN"]
+    end
+
+    subgraph Observability["Logging & Guardrails"]
+        LOG["logs/agent_runs.jsonl\n(every round + run summary)"]
+        HALT["Halt run, report anomaly\n(guardrail trip, no infinite loop)"]
+    end
+
+    subgraph Testing["Reliability Testing (tests/test_agent_reliability.py)"]
+        SIM["Simulate N games\nacross all difficulties"]
+        METRICS["Aggregate win rate,\navg attempts, anomaly count"]
+        HUMAN_REVIEW["Human Review\n(developer reads pytest + metrics report,\ndecides if thresholds/design need fixing)"]
+    end
+
+    U --> DIFF --> ROUTE
+    ROUTE -->|manual| MANUAL
+    ROUTE -->|auto| AUTO
+
+    MANUAL --> RANGE
+    MANUAL --> PARSE --> CHECK --> SCORE --> MANUAL
+
+    AUTO --> RANGE
+    AUTO --> PLAN --> ACT
+    ACT --> PARSE
+    ACT --> CHECK
+    CHECK --> SELFCHECK
+    SELFCHECK --> ANOMALY
+    ANOMALY -->|no| SCORE
+    SCORE --> NARROW --> PLAN
+    ANOMALY -->|yes| HALT --> LOG
+    NARROW -.->|win / attempts exhausted| LOG
+    ACT --> LOG
+
+    SIM --> AUTO
+    LOG --> METRICS --> HUMAN_REVIEW
+    HUMAN_REVIEW -.->|feedback loop:\nadjust attempt_limit,\nfix logic_utils bugs| Core
