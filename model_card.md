@@ -29,6 +29,12 @@ Mitigations already in place / worth calling out explicitly:
 
 I expected the reliability suite to be a formality that just confirmed the agent worked, since binary search is a well-known optimal strategy. Instead, exhaustively simulating every secret on Hard difficulty immediately produced a 100% *loss* rate — not a bug in the agent's search logic, but a bug in the game's own `attempt_limit_map`: Hard's range (1–50) requires `ceil(log2(50)) = 6` guesses to guarantee a win, but the limit was set to 5. No amount of unit-testing individual functions (the original Module 1 tests) or manual play had caught this, because a human player occasionally just gets lucky within 5 guesses — the exhaustive simulation never does. This was the clearest evidence in the whole project that "tests pass" and "the system is reliable" are genuinely different claims.
 
+## Future Improvements
+
+- **Detect "wrong but window-consistent" feedback.** Since the current guardrails only catch a hint that produces an invalid window, a natural next step is cross-checking each hint against the *entire* guess history (not just the current bounds) to catch inconsistencies that don't collapse the window — e.g., flag if two different guesses ever received contradictory hints relative to each other even while both looked individually valid.
+- **Let a human override a halted run.** Right now an `anomaly` status just stops the game; a UI affordance to let the player inspect the trace and manually resume or restart would make the guardrail feel less like a dead end.
+- **Try a second, LLM-driven strategy as a comparison arm.** Running an LLM-prompted planner alongside the deterministic binary-search agent (same interface, same reliability harness) would let the reliability suite compare a "reasoning" approach against the provably-optimal baseline, and would surface whether an LLM planner introduces failure modes the deterministic one doesn't have.
+
 ## Collaboration with AI
 
 This project was built with Claude Code as a pair-programming collaborator across design, implementation, and testing.
